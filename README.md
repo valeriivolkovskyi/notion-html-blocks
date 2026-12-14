@@ -1,29 +1,45 @@
 # notion-html-blocks
-`notion-html-blocks` is a zero-dependency library capable of rendering blocks from the Notion API into HTML.
-Through the use of the [Notion SDK for JavaScript](https://github.com/makenotion/notion-sdk-js) it's possible to
-extract specific page blocks which then can be converted into HTML.
-
-### Motivation
-It`s  could be useful when you want to use Notion like CMS for your project
-
+`notion-html-blocks` is a zero-dependency library that renders Notion API blocks as HTML. It doesn't make requests to Notion.
 
 ### How to use
 
+Use `renderBlockList(blocks)` for an array of blocks or `renderBlock(block)` for a single block.
+
+#### Fetching nested blocks
+
+[Notion returns only one level of blocks per request](https://developers.notion.com/reference/get-block-children). A toggle, table, or column can have `has_children: true` without a `children` field. If you haven't fetched the children, the renderer keeps parent text (such as a toggle title) and skips empty tables and column lists.
+
+To include nested content, attach the fetched blocks to `block.children` as an array or as a list response (`{ results: [...] }`), as shown in `tests/data.json`.
+
+This server-side example uses the [Notion SDK for JavaScript](https://github.com/makenotion/notion-sdk-js) to fetch every page of results at each level:
+
 ```javascript
-import { renderBlocks } from 'notion-html-block'
+import { Client } from '@notionhq/client';
+import { renderBlockList } from 'notion-html-blocks';
 
-// use notion SDK to get blocks
-const pageBlocks = await notion.blocks.children.list({ block_id: id });
+const notion = new Client({ auth: process.env.NOTION_API_KEY });
 
-// retrieve nested blocks
-for (const block of pageBlocks.results) {
-  if (block.has_children) {
-    block.children = await getPageBlocks(block.id);
-  }
+async function getBlocks(blockId) {
+  const blocks = [];
+  let cursor;
+  do {
+    const page = await notion.blocks.children.list({
+      block_id: blockId,
+      start_cursor: cursor,
+    });
+    for (const block of page.results) {
+      if (block.has_children) {
+        block.children = await getBlocks(block.id);
+      }
+      blocks.push(block);
+    }
+    cursor = page.next_cursor;
+  } while (cursor);
+  return blocks;
 }
 
-// get html for blocks list
-const content = renderBlocks(pageBlocks.results);
+const blocks = await getBlocks(process.env.NOTION_PAGE_ID);
+const content = renderBlockList(blocks);
 ```
 
 Example output for toggleable heading block:
@@ -34,50 +50,44 @@ Example output for toggleable heading block:
     <p class="n-paragraph">Hidden content</p>
 </div>
 ```
-
-
-Also, it's possible to render one certain block:
+#### Rendering a single block
 
 ```javascript
-const block = {
-  "object": "block",
-  "type": "paragraph",
-  "paragraph": {
-    "rich_text": [
-        //...
-    ],
-  }
-  //...
-};
+import { renderBlock } from 'notion-html-blocks';
 
-const content = renderBlock(block)
+const block = { object: 'block', type: 'divider', divider: {} };
+const content = renderBlock(block);
 ```
+
+Inline mentions keep their display text, links, and formatting. Inline equations render as plain text, not typeset math. Tables skip incomplete rows and render nothing if no usable rows remain.
+
 ### Recipes
 
 Generate static files for your static site generator:
 ```javascript
-import fs from "fs";
-const content = renderBlocks(blocks);
+import { writeFile } from 'node:fs/promises';
+import { renderBlockList } from 'notion-html-blocks';
 
-fs.writeFile('./blocks.html', content)
-fs.writeFile('./blocks.json', JSON.stringify({blocks: content}))
+const content = renderBlockList(blocks);
+await writeFile('./blocks.html', content);
+await writeFile('./blocks.json', JSON.stringify({ blocks: content }));
 ```
 
-If you need to insert output HTML to DOM, you cna use `DOMParser`:
+To insert rendered HTML into the DOM, use `DOMParser`:
 ```javascript
-const parser = new DOMParser();
+import { renderBlockList } from 'notion-html-blocks';
 
-const html = parser.parseFromString(`<div id="my-content">${renderBlocks(blocks)}</div>`, 'text/html');
-const content = html.getElementById("my-content")
-document.body.append(content);
+const parser = new DOMParser();
+const html = parser.parseFromString(`<div id="my-content">${renderBlockList(blocks)}</div>`, 'text/html');
+document.body.append(html.getElementById('my-content'));
 ```
 or  `<template>` element:
 ```javascript
+import { renderBlock } from 'notion-html-blocks';
+
 const template = document.createElement('template');
 template.innerHTML = renderBlock(block);
-
-const html = template.content.children;
-document.body.append(html);
+document.body.append(template.content);
 ```
 
 ### Supported types:

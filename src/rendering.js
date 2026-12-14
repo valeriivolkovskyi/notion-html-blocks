@@ -32,8 +32,8 @@ const voidElements = [
 function xss(text) {
     return text
         .toString()
-				.replace(/`/g, "&#96;")
         .replace(/&/g, "&amp;")
+        .replace(/`/g, "&#96;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")

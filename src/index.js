@@ -14,7 +14,7 @@ import { renderToString } from "./rendering.js";
  */
 export function renderBlock(block) {
 	const element = transformBlock(block);
-	return renderToString(element);
+	return element == null ? "" : renderToString(element);
 }
 
 /**

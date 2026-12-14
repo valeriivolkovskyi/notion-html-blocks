@@ -52,7 +52,8 @@ const blockTransformers = {
 		createRichTextHTMLElement(block),
 	[t.table]: (/** @type {BlockData} */ block) => createTable(block),
 	[t.column_list]: (/** @type {BlockData} */ block) => createColumnList(block),
-	[t.column]: (/** @type {BlockData} */ block) => block.children ? getChildren(block) : null,
+	[t.column]: (/** @type {BlockData} */ block) =>
+		transformBlockList(getChildBlocks(block)),
 
 	// @ts-ignore
 	// [t.table_of_contents]: () => null,
@@ -77,12 +78,14 @@ const blockTransformers = {
  * @return {Element|null}
  */
 function createColumnList(block) {
-	if (!block.children?.results.length) return null;
+	const columns = getChildBlocks(block);
+	if (!columns.length) return null;
 
-	const children = getChildren(block);
-	let number = block.children.results.length;
-
-	return createElement('div', {className: `${PARAMS.classPrefix}-column-list-${number}`}, children);
+	return createElement(
+		"div",
+		{ className: `${PARAMS.classPrefix}-column-list-${columns.length}` },
+		transformBlockList(columns),
+	);
 }
 
 
@@ -92,10 +95,12 @@ function createColumnList(block) {
  * @return {Element|null}
  */
 function createTable(block) {
-	const { table, children } = block;
-	const rows = children.results;
-	const { has_column_header, has_row_header } = table;
+	const rows = getChildBlocks(block).filter((row) => {
+		const cells = row?.table_row?.cells;
+		return Array.isArray(cells) && cells.every(Array.isArray);
+	});
 	if (!rows.length) return null;
+	const { has_column_header, has_row_header } = block.table;
 
 	let props = {};
 
@@ -168,10 +173,12 @@ function createCodeElement(codeBlockData) {
 
 /**
  *
- * @param {BlockData } block
+ * @param {BlockData} block
+ * @returns {BlockData[]}
  */
-function getChildren(block) {
-	return transformBlockList(block.children.results);
+function getChildBlocks(block) {
+	const { children } = block;
+	return Array.isArray(children) ? children : children?.results ?? [];
 }
 
 /**
@@ -183,11 +190,12 @@ function createRichTextHTMLElement(block) {
 	const HTMLTag = mapBlockToTag(type);
 	const className = parseClasses(block[type], type);
 	const content = createRichText(block[type].rich_text);
-	const children = block.has_children ? getChildren(block) : null;
+	const childBlocks = getChildBlocks(block);
+	const children = childBlocks.length ? transformBlockList(childBlocks) : null;
 
 	if (
 		(type === t.heading_1 || type === t.heading_2 || type === t.heading_3) &&
-		block.has_children
+		(block.has_children || childBlocks.length > 0)
 	) {
 		const heading = createElement(HTMLTag, { className }, content);
 		return createElement(
@@ -198,7 +206,7 @@ function createRichTextHTMLElement(block) {
 	}
 
 	if (type === t.callout) {
-		const icon = block.callout.icon.emoji;
+		const icon = block.callout.icon?.emoji;
 		if (icon) {
 			return createElement(HTMLTag, { className }, icon, content, children);
 		}

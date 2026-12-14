@@ -78,11 +78,15 @@ export function parseClasses(element, type) {
  * @return {Element}
  */
 export function createAnnotatedTextElement(textData) {
-	const { href, text, annotations } = textData;
-	let result = text.content;
+	const { href, annotations = {} } = textData;
+	let result =
+		textData.text?.content ??
+		textData.equation?.expression ??
+		textData.plain_text ??
+		"";
 	const transformers = [
 		(/** @type {Element} */ content) =>
-			href !== null ? createElement("a", { href }, content) : content,
+			href != null ? createElement("a", { href }, content) : content,
 		(/** @type {Element} */ content) =>
 			annotations.bold ? createElement("b", {}, content) : content,
 		(/** @type {Element} */ content) =>
