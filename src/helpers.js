@@ -57,7 +57,7 @@ function parseToggleable(isToggleable) {
 /**
  * Parses classes for the given element and type.
  *
- * @param {import("./transformNotionBlocks.js").BlockData} element - The element to parse classes for.
+ * @param {{ color?: string, is_toggleable?: boolean }} element - The element to parse classes for.
  * @param {string} type - The type of class to parse.
  * @return {string} - The parsed classes as a string.
  */
@@ -74,41 +74,31 @@ export function parseClasses(element, type) {
 
 /**
  *
- * @param {import("./transformNotionBlocks.js").TextData} textData
- * @return {Element}
+ * @param {import("./transformNotionBlocks.js").RichTextData} textData
+ * @return {string | Element}
  */
 export function createAnnotatedTextElement(textData) {
-	const { href, text, annotations } = textData;
-	let result = text.content;
-	const transformers = [
-		(/** @type {Element} */ content) =>
-			href !== null ? createElement("a", { href }, content) : content,
-		(/** @type {Element} */ content) =>
-			annotations.bold ? createElement("b", {}, content) : content,
-		(/** @type {Element} */ content) =>
-			annotations.italic ? createElement("i", {}, content) : content,
-		(/** @type {Element} */ content) =>
-			annotations.strikethrough ? createElement("s", {}, content) : content,
-		(/** @type {Element} */ content) =>
-			annotations.underline ? createElement("u", {}, content) : content,
-		(/** @type {Element} */ content) =>
-			annotations.code
-				? createElement(
-						"code",
-						{ className: `${PARAMS.classPrefix}-inline-code` },
-						content,
-				  )
-				: content,
-		// Adjusted to add possible handling of an undefined color.
-		(/** @type {Element} */ content) => {
-			const color = annotations.color ? parseColor(annotations.color) : "";
-			return color !== ""
-				? createElement("span", { className: `nc-${color}` }, content)
-				: content;
-		},
-	];
-	transformers.forEach((transform) => {
-		result = transform(result);
-	});
-	return result;
+	const { href, annotations = {} } = textData;
+	/** @type {string | Element} */
+	let result =
+		textData.text?.content ??
+		textData.equation?.expression ??
+		textData.plain_text ??
+		"";
+
+	if (href) result = createElement("a", { href }, result);
+	if (annotations.bold) result = createElement("b", {}, result);
+	if (annotations.italic) result = createElement("i", {}, result);
+	if (annotations.strikethrough) result = createElement("s", {}, result);
+	if (annotations.underline) result = createElement("u", {}, result);
+	if (annotations.code) {
+		result = createElement(
+			"code",
+			{ className: `${PARAMS.classPrefix}-inline-code` },
+			result,
+		);
+	}
+
+	const color = parseColor(annotations.color);
+	return color ? createElement("span", { className: `nc-${color}` }, result) : result;
 }

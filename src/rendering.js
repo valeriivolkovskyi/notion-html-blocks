@@ -30,14 +30,14 @@ const voidElements = [
  * @return {string}
  */
 function xss(text) {
-    return text
-        .toString()
-				.replace(/`/g, "&#96;")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
+	return text
+		.toString()
+		.replace(/&/g, "&amp;")
+		.replace(/`/g, "&#96;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#039;");
 }
 
 /**

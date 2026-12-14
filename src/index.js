@@ -14,12 +14,12 @@ import { renderToString } from "./rendering.js";
  */
 export function renderBlock(block) {
 	const element = transformBlock(block);
-	return renderToString(element);
+	return element == null ? "" : renderToString(element);
 }
 
 /**
  *
- * @param {BlockData[]} blocks
+ * @param {ReadonlyArray<BlockData>} blocks
  * @return {string}
  */
 export function renderBlockList(blocks) {

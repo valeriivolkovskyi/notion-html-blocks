@@ -27,6 +27,7 @@ const blockTypes = {
 	pdf: "pdf",
 	synced_block: "synced_block",
 	table: "table",
+	table_row: "table_row",
 	table_of_contents: "table_of_contents",
 	template: "template",
 };

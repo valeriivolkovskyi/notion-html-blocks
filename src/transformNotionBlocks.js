@@ -3,7 +3,13 @@
 /**
  * @typedef {string | null} ParsedContent
  * @typedef {{ rich_text: Array<RichTextData>, color: ApiColorType, is_toggleable: boolean }} HeaderInformation
- * @typedef {import("@notionhq/client/build/src/api-endpoints").BlockObjectResponse} BlockData
+ * @typedef {{ results: ReadonlyArray<BlockData>, [key: string]: any }} ChildBlockList
+ * @typedef {{
+ *   type?: string,
+ *   has_children?: boolean,
+ *   children?: ReadonlyArray<BlockData> | ChildBlockList,
+ *   [key: string]: any
+ * }} BlockData
  * @typedef {import("@notionhq/client/build/src/api-endpoints").ImageBlockObjectResponse} ImageBlockData
  * @typedef {import("@notionhq/client/build/src/api-endpoints").ParagraphBlockObjectResponse} ParagraphBlockData
  * @typedef {import("@notionhq/client/build/src/api-endpoints").RichTextItemResponse}  RichTextData
@@ -52,7 +58,8 @@ const blockTransformers = {
 		createRichTextHTMLElement(block),
 	[t.table]: (/** @type {BlockData} */ block) => createTable(block),
 	[t.column_list]: (/** @type {BlockData} */ block) => createColumnList(block),
-	[t.column]: (/** @type {BlockData} */ block) => block.children ? getChildren(block) : null,
+	[t.column]: (/** @type {BlockData} */ block) =>
+		transformBlockList(getChildBlocks(block)),
 
 	// @ts-ignore
 	// [t.table_of_contents]: () => null,
@@ -73,29 +80,43 @@ const blockTransformers = {
 
 /**
  *
- * @param {ColumnList} block
+ * @param {BlockData} block
  * @return {Element|null}
  */
 function createColumnList(block) {
-	if (!block.children?.results.length) return null;
+	const columns = getChildBlocks(block);
+	if (!columns.length) return null;
 
-	const children = getChildren(block);
-	let number = block.children.results.length;
-
-	return createElement('div', {className: `${PARAMS.classPrefix}-column-list-${number}`}, children);
+	return createElement(
+		"div",
+		{ className: `${PARAMS.classPrefix}-column-list-${columns.length}` },
+		columns.map((column) =>
+			createElement(
+				"div",
+				{ className: `${PARAMS.classPrefix}-column` },
+				transformBlock(column),
+			),
+		),
+	);
 }
 
 
 /**
  *
- * @param {Table} block
+ * @param {BlockData} block
  * @return {Element|null}
  */
 function createTable(block) {
-	const { table, children } = block;
-	const rows = children.results;
-	const { has_column_header, has_row_header } = table;
+	const rows = getChildBlocks(block).filter((row) => {
+		const cells = row?.table_row?.cells;
+		return (
+			row?.type === t.table_row &&
+			Array.isArray(cells) &&
+			cells.every(Array.isArray)
+		);
+	});
 	if (!rows.length) return null;
+	const { has_column_header, has_row_header } = block.table;
 
 	let props = {};
 
@@ -105,8 +126,8 @@ function createTable(block) {
 		}`;
 	}
 
-	const tableRows = rows.map((block, index) => {
-		const cells = block.table_row.cells.map((cell) => {
+	const tableRows = rows.map((row) => {
+		const cells = row.table_row.cells.map((cell) => {
 			const textContent = createRichText(cell);
 			return createElement("td", {}, textContent);
 		});
@@ -168,10 +189,12 @@ function createCodeElement(codeBlockData) {
 
 /**
  *
- * @param {BlockData } block
+ * @param {BlockData} block
+ * @returns {ReadonlyArray<BlockData>}
  */
-function getChildren(block) {
-	return transformBlockList(block.children.results);
+function getChildBlocks(block) {
+	const { children } = block;
+	return Array.isArray(children) ? children : children?.results ?? [];
 }
 
 /**
@@ -183,11 +206,12 @@ function createRichTextHTMLElement(block) {
 	const HTMLTag = mapBlockToTag(type);
 	const className = parseClasses(block[type], type);
 	const content = createRichText(block[type].rich_text);
-	const children = block.has_children ? getChildren(block) : null;
+	const childBlocks = getChildBlocks(block);
+	const children = childBlocks.length ? transformBlockList(childBlocks) : null;
 
 	if (
 		(type === t.heading_1 || type === t.heading_2 || type === t.heading_3) &&
-		block.has_children
+		(block.has_children || childBlocks.length > 0)
 	) {
 		const heading = createElement(HTMLTag, { className }, content);
 		return createElement(
@@ -197,11 +221,26 @@ function createRichTextHTMLElement(block) {
 		);
 	}
 
+	if (type === t.paragraph && children?.length) {
+		return createElement(
+			"div",
+			{ className: `${PARAMS.classPrefix}-paragraph-group` },
+			createElement(HTMLTag, { className }, content),
+			children,
+		);
+	}
+
 	if (type === t.callout) {
-		const icon = block.callout.icon.emoji;
-		if (icon) {
-			return createElement(HTMLTag, { className }, icon, content, children);
-		}
+		const { icon } = block.callout;
+		const src = icon?.file?.url ?? icon?.external?.url;
+		const prefix = src
+			? createElement("img", {
+					className: `${PARAMS.classPrefix}-callout-icon`,
+					src,
+					alt: "",
+				})
+			: icon?.emoji;
+		return createElement(HTMLTag, { className }, prefix, content, children);
 	}
 
 	return createElement(HTMLTag, { className }, content, children);
@@ -210,14 +249,14 @@ function createRichTextHTMLElement(block) {
 /**
  *
  * @param {RichTextData[]} richText
- * @returns {Element[]}
+ * @returns {Array<string | Element>}
  */
 function createRichText(richText) {
 	return richText.map(createAnnotatedTextElement);
 }
 
 /**
- * @param {Array<BlockData>} blocks
+ * @param {ReadonlyArray<BlockData>} blocks
  * @returns {Element[]}
  */
 export function transformBlockList(blocks) {

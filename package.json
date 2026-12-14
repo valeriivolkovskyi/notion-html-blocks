@@ -1,6 +1,6 @@
 {
   "name": "notion-html-blocks",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "description": "Zero dependency library to generate HTML from Notion Api blocks",
   "homepage": "https://github.com/valeriivolkovskyi/notion-html-blocks#readme",
   "bugs": "https://github.com/valeriivolkovskyi/notion-html-blocks/issues",
@@ -17,9 +17,12 @@
   "types": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "prepublishOnly": "npm run build",
+    "prepublishOnly": "npm test && npm run test:types",
+    "test": "node --test tests/*.test.js",
+    "test:types": "npm run build && tsc --strict --noEmit --module nodenext tests/blocks.types.ts",
     "lint": "biome check ./src/** --apply",
     "format": "biome format ./src/*.js --write",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "tsc"
   },
   "keywords": [
